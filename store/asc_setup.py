@@ -146,4 +146,17 @@ def _():
         r = call("PATCH", f"/v1/builds/{b['id']}", {"data": {"type": "builds", "id": b["id"], "attributes": {"expired": True}}})
         print("   expired 1.0.1 build", b["attributes"]["version"], "ok" if r is not None else "failed")
 
+@step("subs")
+def _():
+    if "subs" not in ONLY: return print("   skipped (only runs when asked by name)")
+    r = call("GET", f"/v1/reviewSubmissions?filter[app]={APP}&limit=20&include=items")
+    for d in r.get("data", []):
+        a = d["attributes"]; print("   submission", d["id"][:8], a.get("state"), a.get("submittedDate"), a.get("platform"))
+    for it in r.get("included", []) or []:
+        print("   item", it["type"], it["id"][:8], it["attributes"].get("state"))
+    v = call("GET", f"/v1/appStoreVersions/{VER}?include=build,appStoreReviewDetail")
+    print("   version", v["data"]["attributes"].get("versionString"), v["data"]["attributes"].get("appStoreState"), v["data"]["attributes"].get("appVersionState"))
+    for inc in v.get("included", []) or []:
+        print("   ", inc["type"], {k: inc["attributes"].get(k) for k in ("version", "processingState", "expired", "usesNonExemptEncryption", "demoAccountRequired") if k in inc["attributes"]})
+
 print("\nDone.")
