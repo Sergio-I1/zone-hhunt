@@ -159,4 +159,14 @@ def _():
     for inc in v.get("included", []) or []:
         print("   ", inc["type"], {k: inc["attributes"].get(k) for k in ("version", "processingState", "expired", "usesNonExemptEncryption", "demoAccountRequired") if k in inc["attributes"]})
 
+@step("why")
+def _():
+    if "why" not in ONLY: return print("   skipped (only runs when asked by name)")
+    import json as _j
+    for path in [f"/v1/apps/{APP}/reviewRejections", f"/v1/reviewSubmissions/d358877b-4b70-4c6a-b36c-eefe532e8bd1/items",
+                 f"/v1/apps/{APP}/resolutionCenterThreads", f"/v1/resolutionCenterThreads?filter[app]={APP}",
+                 f"/v1/appStoreVersions/{VER}/reviewRejections"]:
+        r = call("GET", path)
+        if r is not None: print("   OK", path, _j.dumps(r)[:3500])
+
 print("\nDone.")
