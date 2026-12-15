@@ -169,4 +169,23 @@ def _():
         r = call("GET", path)
         if r is not None: print("   OK", path, _j.dumps(r)[:3500])
 
+@step("resubmit")
+def _():
+    if "resubmit" not in ONLY: return print("   skipped (only runs when asked by name)")
+    r = call("GET", f"/v1/reviewSubmissions?filter[app]={APP}&filter[platform]=IOS&limit=20")
+    for d in r.get("data", []): print("   found", d["id"][:8], d["attributes"].get("state"))
+    open_ = [d for d in r.get("data", []) if d["attributes"].get("state") in ("UNRESOLVED_ISSUES", "READY_FOR_REVIEW")]
+    if open_:
+        sid = open_[0]["id"]
+    else:
+        n = call("POST", "/v1/reviewSubmissions", {"data": {"type": "reviewSubmissions", "attributes": {"platform": "IOS"},
+             "relationships": {"app": {"data": {"type": "apps", "id": APP}}}}})
+        sid = n["data"]["id"]; print("   new submission", sid[:8])
+        it = call("POST", "/v1/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems",
+             "relationships": {"reviewSubmission": {"data": {"type": "reviewSubmissions", "id": sid}},
+                               "appStoreVersion": {"data": {"type": "appStoreVersions", "id": VER}}}}})
+        print("   added version", "ok" if it is not None else "failed")
+    s = call("PATCH", f"/v1/reviewSubmissions/{sid}", {"data": {"type": "reviewSubmissions", "id": sid, "attributes": {"submitted": True}}})
+    print("   RESUBMIT", "ok -> " + s["data"]["attributes"].get("state") if s is not None else "failed")
+
 print("\nDone.")
