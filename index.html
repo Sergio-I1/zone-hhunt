@@ -244,6 +244,11 @@ input[type=range]{width:100%;accent-color:var(--zone)}
 .mapslot.full{position:absolute;inset:0}
 #map{width:100%;height:100%;background:var(--surface-2)}
 .over{position:absolute;z-index:1100}
+.locask{position:fixed;inset:0;z-index:3000;display:grid;place-items:center;padding:20px max(16px,env(safe-area-inset-right)) 20px max(16px,env(safe-area-inset-left));background:rgba(10,5,20,.72)}
+.locbox{max-width:380px;width:100%;background:var(--surface);color:var(--ink);border-radius:22px;padding:22px 20px;display:grid;gap:12px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.locbox h2{margin:0;font-family:var(--font-display);font-size:26px;text-transform:uppercase}
+.locbox p{margin:0;color:var(--muted);font-size:15px;line-height:1.45}.locbox p b{color:var(--ink)}
+.locpin{font-size:40px}.locbox .big{font-size:20px;padding:14px}
 .radar{right:max(10px,env(safe-area-inset-right));bottom:26px;display:grid;justify-items:center;gap:4px;padding:8px 10px 6px;border-radius:14px;background:color-mix(in srgb,var(--surface) 92%,transparent);border:1px solid var(--line);min-width:74px}
 .rbars{display:flex;align-items:flex-end;gap:4px;height:40px}
 .rbars i{width:9px;border-radius:3px;background:color-mix(in srgb,var(--muted) 35%,transparent);transition:background .3s}
@@ -909,10 +914,13 @@ let lastPub = 0;
 function pubMe(){
   lastPub = Date.now();
   const p = {t:"p", id:me.id, name:me.name, role:me.role, st:me.st, lat:me.lat, lng:me.lng, acc:me.acc, tags:me.tags, ts:lastPub,
-             lives:me.lives, away:me.away, av:me.av, tm:me.team, nInv:me.inv.length, safe:me.safeUntil, ghost:me.ghostUntil, alias:me.alias, took:me.took, wk:Math.round(me.walk), star:me.starUntil, fr:me.fr, cr:me.cr};
+             lives:me.lives, away:me.away, av:me.av, tm:me.team, nInv:me.inv.length, safe:me.safeUntil, ghost:me.ghostUntil, alias:me.alias, took:me.took, wk:Math.round(me.walk), star:me.starUntil, fr:me.fr, cr:me.cr, bl:[...blocked].slice(-50)};
   applyPresence(p); pub("p/" + me.id, p); save();
 }
+const blocked = new Set(store.get("pb-blocked") || []);
+const isBlockedPair = p => p.id !== me.id && (blocked.has(p.id) || (Array.isArray(p.bl) && p.bl.includes(me.id)));
 function applyPresence(p){
+  if (isBlockedPair(p)){ p = {...p, lat:null, lng:null, acc:null, av:null, name:"Blocked player", alias:null}; }   // a blocked pair never sees each other's location, photo or name
   const old = players.get(p.id);
   if (old && old.ts > p.ts) return;
   if (old && p.id !== me.id && !!old.away !== !!p.away && cfg && cfg.phase === "live") addLog(p.away ? p.name + "'s phone went to sleep" : p.name + " is back");
@@ -1030,6 +1038,17 @@ document.addEventListener("visibilitychange", () => {          // phone locked, 
 });
 
 /* ---------------- create / join / leave ---------------- */
+// Apple 5.1.2: players must agree, every game, before their location is shown to others (no automatic check-in).
+function askLocation(){
+  return new Promise(res => {
+    const d = document.createElement("div"); d.className = "locask"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true"); d.setAttribute("aria-labelledby", "locaskT");
+    d.innerHTML = '<div class="locbox"><div class="locpin" aria-hidden="true">📍</div><h2 id="locaskT">Check in to this game?</h2>' +
+      '<p>Peekaboom shows your location on the map, <b>only to the players in this game</b>, until you leave or the game ends. You\'ll be asked again every game.</p>' +
+      '<button class="big" type="button" data-a="yes">Check in and share my location</button><button class="ghost" type="button" data-a="no">Don\'t share</button></div>';
+    document.body.append(d); d.querySelector("[data-a=yes]").focus();
+    d.addEventListener("click", e => { const b = e.target.closest("[data-a]"); if (!b) return; d.remove(); res(b.dataset.a === "yes"); });
+  });
+}
 function homeMsg(t, err){ const m = $("#homeMsg"); m.textContent = t; m.className = "msg" + (err ? " err" : ""); }
 function busy(b){ $("#createBtn").disabled = b; $("#joinBtn").disabled = b; }
 function readHome(){
@@ -1050,6 +1069,7 @@ async function createGame(){
   cfg = {rev:1, host:me.id, phase:"lobby", mode:"classic", minutes:15, head:60, ping:2, startR:250, endR:30, shrinks:4, center:null, zones:null, t0:null,
          randomRoles:false, nSeekers:1, roles:null, lives:2, grace:30, tagR:20, tagCd:30, teams:false, nTeams:2, teamVis:true, teamInfo:null, tmap:null, replay:true, premium, powerups:premium, plimit:5, pstack:true, itemSeq:0, pdur:30, pingNames:true, freezeReset:true, radar:false, items:null};
   me.role = "hider"; me.st = "active";
+  if (!(await askLocation())){ try { c.end(true); } catch(e){} code = null; cfg = null; busy(false); return homeMsg("No problem. You need to check in to share your location to play. Tap Create or Join whenever you're ready.", true); }
   wire(c); startGPS();
   if (test) cfg.center = {lat:29.8884, lng:-97.9384};
   pubCfg(true); pubMe(); busy(false); homeMsg(""); onPhase(null);
@@ -1065,6 +1085,7 @@ async function joinGame(c0, rejoin){
   const got = new Promise(res => { N.onCfg = () => res(true); setTimeout(() => res(false), 6000); });
   wire(c); ev({t:"hello"});
   if (!(await got)){ closeNet(); code = null; busy(false); store.del("zh-session", SS); return homeMsg("No game found with code " + cd + ". Check the code with your host.", true); }
+  if (!(await askLocation())){ leave(); busy(false); return homeMsg("No problem. You need to check in to share your location to play. Join again whenever you're ready.", true); }
   startGPS(); pubMe(); busy(false); homeMsg("");
 }
 function leave(){
@@ -1218,7 +1239,7 @@ function renderLobby(force){
       const stale = now - p.seen > STALE, mine = p.id === me.id;
       const row = document.createElement("div"); row.className = "prow" + (stale ? " stale" : "");
       const tags = [mine ? "you" : "", p.id === cfg.host ? "host" : "", stale ? "offline" : ""].filter(Boolean).join(" · ");
-      row.innerHTML = '<span class="fav"' + (p.id !== me.id && (avatars.get(p.id) || hidAva.has(p.id)) ? ' data-ava="' + p.id + '" role="button" tabindex="0" title="Photo options"' : "") + '>' + frU(p.fr) + (avatars.get(p.id) ? '<img class="pava" alt="" src="' + avatars.get(p.id) + '">' : '<i class="mark ' + (rnd ? "unk" : p.role) + '"></i>') + '</span><div class="pname">' + (p.cr ? '<span class="crown" title="Won last game">👑</span>' : "") + esc(p.name) + (p.id === me.id && cfg.phase === "lobby" ? '<button class="editname" type="button" data-editname aria-label="Change my name">✏️</button>' : "") + (tags ? "<em>" + tags + "</em>" : "") + "</div>";
+      row.innerHTML = '<span class="fav"' + (p.id !== me.id ? ' data-ava="' + p.id + '" role="button" tabindex="0" title="Player options"' : "") + '>' + frU(p.fr) + (avatars.get(p.id) ? '<img class="pava" alt="" src="' + avatars.get(p.id) + '">' : '<i class="mark ' + (rnd ? "unk" : p.role) + '"></i>') + '</span><div class="pname">' + (p.cr ? '<span class="crown" title="Won last game">👑</span>' : "") + esc(p.name) + (p.id === me.id && cfg.phase === "lobby" ? '<button class="editname" type="button" data-editname aria-label="Change my name">✏️</button>' : "") + (tags ? "<em>" + tags + "</em>" : "") + "</div>";
       if (rnd){ row.insertAdjacentHTML("beforeend", '<span class="rolebtn unk">Secret</span>'); box.append(row); continue; }
       if (tOn && p.role === "hider"){ const ti = teamOf(p), tb2 = document.createElement("button"); tb2.type = "button"; tb2.className = "tchip";
         tb2.style.setProperty("--tc", TEAM_COL[ti]); tb2.textContent = tinfo(ti).icon + " " + tinfo(ti).name; tb2.disabled = !(mine || host);
@@ -1272,11 +1293,18 @@ $("#roster").addEventListener("click", async e => {
   const n = String(v || "").trim().slice(0, 16); if (!n || n === me.name) return;
   me.name = n; store.set("zh-name", n); $("#nameIn").value = n; save(); pubMe(); renderLobby(true); toast("Name changed to " + n); });
 
-/* ---------------- hide or report someone's photo ---------------- */
+/* ---------------- block a player, or hide/report their photo ---------------- */
 const hidAva = new Set(store.get("pb-hidava") || []);
 $("#roster").addEventListener("click", async e => {
-  const f = e.target.closest("[data-ava]"); if (!f) return; const id = f.dataset.ava, nm = nameOf(id), hid = hidAva.has(id);
-  const c = await sheet(nm + "'s photo", [hid ? "Show their photo" : "Hide their photo", "Report this photo"]); if (!c) return;
+  const f = e.target.closest("[data-ava]"); if (!f) return; const id = f.dataset.ava, nm = nameOf(id), hid = hidAva.has(id), bl = blocked.has(id);
+  const opts = [bl ? "Unblock this player" : "Block " + nm];
+  if (!bl && (avatars.get(id) || hid)) opts.push(hid ? "Show their photo" : "Hide their photo", "Report this photo");
+  const c = await sheet(bl ? "Blocked player" : nm, opts); if (!c) return;
+  if (c.startsWith("Block ") || c.startsWith("Unblock")){
+    if (bl) blocked.delete(id); else { blocked.add(id); avatars.delete(id); avaKey.delete(id); const q = players.get(id); if (q) applyPresence({...q, ts:(q.ts || 0) + 1}); }
+    store.set("pb-blocked", [...blocked].slice(-200)); pubMe();
+    toast(bl ? "Unblocked. You'll see each other again next update" : "Blocked. You won't see each other's location, name or photo");
+    renderLobby(true); renderMap && renderMap(); return; }
   if (c.startsWith("Report")){ hidAva.add(id); avatars.delete(id); avaKey.delete(id);
     window.open("https://github.com/Sergio-I1/zone-hhunt/issues/new?title=" + encodeURIComponent("Photo report") + "&body=" + encodeURIComponent("Game code: " + code + "\nPlayer name: " + nm + "\nWhat's wrong with the photo:"), "_blank");
     toast("Photo hidden. Thanks for reporting"); }
