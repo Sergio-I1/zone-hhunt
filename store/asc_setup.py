@@ -177,6 +177,12 @@ def _():
     open_ = [d for d in r.get("data", []) if d["attributes"].get("state") in ("UNRESOLVED_ISSUES", "READY_FOR_REVIEW")]
     if open_:
         sid = open_[0]["id"]
+        its = call("GET", f"/v1/reviewSubmissions/{sid}/items")
+        for it in (its or {}).get("data", []):
+            print("   item", it["id"][:8], it["attributes"].get("state"))
+            if it["attributes"].get("state") == "REJECTED":
+                x = call("PATCH", f"/v1/reviewSubmissionItems/{it['id']}", {"data": {"type": "reviewSubmissionItems", "id": it["id"], "attributes": {"resolved": True}}})
+                print("   marked resolved", "ok -> " + x["data"]["attributes"].get("state") if x is not None else "failed")
     else:
         n = call("POST", "/v1/reviewSubmissions", {"data": {"type": "reviewSubmissions", "attributes": {"platform": "IOS"},
              "relationships": {"app": {"data": {"type": "apps", "id": APP}}}}})
