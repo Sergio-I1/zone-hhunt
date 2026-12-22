@@ -248,6 +248,7 @@ input[type=range]{width:100%;accent-color:var(--zone)}
 .locbox{max-width:380px;width:100%;background:var(--surface);color:var(--ink);border-radius:22px;padding:22px 20px;display:grid;gap:12px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.5)}
 .locbox h2{margin:0;font-family:var(--font-display);font-size:26px;text-transform:uppercase}
 .locbox p{margin:0;color:var(--muted);font-size:15px;line-height:1.45}.locbox p b{color:var(--ink)}
+.locnote{margin:2px 0 0;font-size:12.5px;line-height:1.4;color:var(--muted);text-align:center}
 .locpin{font-size:40px}.locbox .big{font-size:20px;padding:14px}
 .radar{right:max(10px,env(safe-area-inset-right));bottom:26px;display:grid;justify-items:center;gap:4px;padding:8px 10px 6px;border-radius:14px;background:color-mix(in srgb,var(--surface) 92%,transparent);border:1px solid var(--line);min-width:74px}
 .rbars{display:flex;align-items:flex-end;gap:4px;height:40px}
@@ -518,6 +519,7 @@ input[type=range]{width:100%;accent-color:var(--zone)}
           <button class="big joinbig" id="joinBtn" type="button">Join</button>
         </div>
         <p class="msg" id="homeMsg"></p>
+        <p class="locnote">When you create or join a game, your location is shared only with the players in that game, until you leave.</p>
       </div>
       <details class="more">
         <summary>More</summary>
@@ -623,7 +625,7 @@ input[type=range]{width:100%;accent-color:var(--zone)}
         <h2>Play area <small id="areaHint"></small></h2>
         <div class="mapslot lob" id="slotLobby"></div>
         <div class="slider"><div class="top"><label class="lbl" for="sStart">Starting zone</label><output id="oStart"></output></div><input type="range" id="sStart" min="50" max="1000" step="25"></div>
-        <div class="rowbtns"><button class="ghost" id="centerBtn" type="button">Center zone on me</button><span class="teamcount" id="gpsLobby"></span></div>
+        <div class="rowbtns"><button class="ghost" id="centerBtn" type="button">Center zone on me</button><span class="teamcount" id="gpsLobby"></span><button class="ghost" id="setBtn" type="button" hidden>Open Settings</button></div>
       </section>
         <section class="sec step2"><h2>Game settings</h2>
           <div class="sliders">
@@ -1038,17 +1040,20 @@ document.addEventListener("visibilitychange", () => {          // phone locked, 
 });
 
 /* ---------------- create / join / leave ---------------- */
-// Apple 5.1.2: players must agree, every game, before their location is shown to others (no automatic check-in).
-function askLocation(){
+// Apple 5.1.1(iv): one short note before the phone's own location question, with only a "Continue" button.
+// The real yes/no is Apple's own popup right after it. Starting or joining a game is the manual check-in (5.1.2).
+function locInfo(){
+  if (test || store.get("pb-locinfo")) return Promise.resolve();
   return new Promise(res => {
     const d = document.createElement("div"); d.className = "locask"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true"); d.setAttribute("aria-labelledby", "locaskT");
-    d.innerHTML = '<div class="locbox"><div class="locpin" aria-hidden="true">📍</div><h2 id="locaskT">Check in to this game?</h2>' +
-      '<p>Peekaboom shows your location on the map, <b>only to the players in this game</b>, until you leave or the game ends. You\'ll be asked again every game.</p>' +
-      '<button class="big" type="button" data-a="yes">Check in and share my location</button><button class="ghost" type="button" data-a="no">Don\'t share</button></div>';
-    document.body.append(d); d.querySelector("[data-a=yes]").focus();
-    d.addEventListener("click", e => { const b = e.target.closest("[data-a]"); if (!b) return; d.remove(); res(b.dataset.a === "yes"); });
+    d.innerHTML = '<div class="locbox"><div class="locpin" aria-hidden="true">📍</div><h2 id="locaskT">About location</h2>' +
+      '<p>Peekaboom puts you on the game map. Your location is seen <b>only by the players in the game you start or join</b>, and only until you leave or the game ends. Next, your phone will ask if Peekaboom may use your location.</p>' +
+      '<button class="big" type="button" data-a="go">Continue</button></div>';
+    document.body.append(d); d.querySelector("[data-a=go]").focus();
+    d.querySelector("[data-a=go]").addEventListener("click", () => { store.set("pb-locinfo", 1); d.remove(); res(); });
   });
 }
+function openSettings(){ try { if (BG && BG.openSettings) BG.openSettings(); } catch(e){} }
 function homeMsg(t, err){ const m = $("#homeMsg"); m.textContent = t; m.className = "msg" + (err ? " err" : ""); }
 function busy(b){ $("#createBtn").disabled = b; $("#joinBtn").disabled = b; }
 function readHome(){
@@ -1069,7 +1074,7 @@ async function createGame(){
   cfg = {rev:1, host:me.id, phase:"lobby", mode:"classic", minutes:15, head:60, ping:2, startR:250, endR:30, shrinks:4, center:null, zones:null, t0:null,
          randomRoles:false, nSeekers:1, roles:null, lives:2, grace:30, tagR:20, tagCd:30, teams:false, nTeams:2, teamVis:true, teamInfo:null, tmap:null, replay:true, premium, powerups:premium, plimit:5, pstack:true, itemSeq:0, pdur:30, pingNames:true, freezeReset:true, radar:false, items:null};
   me.role = "hider"; me.st = "active";
-  if (!(await askLocation())){ try { c.end(true); } catch(e){} code = null; cfg = null; busy(false); return homeMsg("No problem. You need to check in to share your location to play. Tap Create or Join whenever you're ready.", true); }
+  await locInfo();
   wire(c); startGPS();
   if (test) cfg.center = {lat:29.8884, lng:-97.9384};
   pubCfg(true); pubMe(); busy(false); homeMsg(""); onPhase(null);
@@ -1085,7 +1090,7 @@ async function joinGame(c0, rejoin){
   const got = new Promise(res => { N.onCfg = () => res(true); setTimeout(() => res(false), 6000); });
   wire(c); ev({t:"hello"});
   if (!(await got)){ closeNet(); code = null; busy(false); store.del("zh-session", SS); return homeMsg("No game found with code " + cd + ". Check the code with your host.", true); }
-  if (!(await askLocation())){ leave(); busy(false); return homeMsg("No problem. You need to check in to share your location to play. Join again whenever you're ready.", true); }
+  await locInfo();
   startGPS(); pubMe(); busy(false); homeMsg("");
 }
 function leave(){
@@ -1229,6 +1234,7 @@ function renderLobby(force){
   $("#cRand").disabled = !host; $("#sSeek").disabled = !host; $("#seekWrap").hidden = !rnd || cfg.mode === "sardines";
   $("#rosterHint").textContent = rnd ? "roles are revealed when the game starts" : host ? "tap a role to switch it" : "tap your role to switch it";
   $("#areaHint").textContent = host ? "tap the map to move the zone" : "set by the host";
+  $("#setBtn").hidden = !(BG && /Settings/.test(gpsErr));
   $("#gpsLobby").textContent = gpsErr || (me.acc != null ? "Your GPS: ±" + Math.round(me.acc) + " m" : "Finding your location…");
 
   const list = [...players.values()].sort((a, b) => (a.id === cfg.host ? -1 : b.id === cfg.host ? 1 : a.name.localeCompare(b.name) || a.id.localeCompare(b.id)));
@@ -1989,6 +1995,7 @@ $("#shuffleBtn").addEventListener("click", () => {
   renderLobby(true);
 });
 $("#centerBtn").addEventListener("click", () => { if (me.lat != null){ userMoved = false; G.zoneManual = false; hostSet({center:{lat:me.lat, lng:me.lng}}); } });
+$("#setBtn").addEventListener("click", openSettings);
 $("#shareBtn").addEventListener("click", async () => {
   const url = (NATIVE ? "https://sergio-i1.github.io/zone-hhunt/" : location.origin + location.pathname + location.search) + "#" + code, text = "Join my Peekaboom game! Code: " + code;
   try { if (navigator.share) return await navigator.share({title:"Peekaboom", text, url}); } catch(e){ return; }
