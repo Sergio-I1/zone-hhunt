@@ -28,6 +28,14 @@ def step(name):
 
 app = call("GET", f"/v1/apps?filter[bundleId]={BUNDLE}")["data"][0]; APP = app["id"]
 print("app", APP, app["attributes"]["name"])
+EDIT = ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED")
+NEWVER = os.environ.get("NEWVER", "").strip()
+if NEWVER:
+    _v = call("GET", f"/v1/apps/{APP}/appStoreVersions?filter[platform]=IOS")["data"]
+    if not any(v["attributes"]["appStoreState"] in EDIT for v in _v):
+        r = call("POST", "/v1/appStoreVersions", {"data": {"type": "appStoreVersions", "attributes": {"platform": "IOS", "versionString": NEWVER},
+             "relationships": {"app": {"data": {"type": "apps", "id": APP}}}}})
+        print("new version", NEWVER, "ok" if r else "failed")
 infos = call("GET", f"/v1/apps/{APP}/appInfos")["data"]
 info = next((i for i in infos if i["attributes"].get("appStoreState") in ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED") or i["attributes"].get("state") in ("PREPARE_FOR_SUBMISSION",)), infos[0])
 INFO = info["id"]
@@ -36,6 +44,7 @@ for v in vers: print("  ", v["attributes"]["versionString"], v["attributes"]["ap
 ver = next((v for v in vers if v["attributes"]["appStoreState"] in ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED")), vers[0])
 VER = ver["id"]; print("version", ver["attributes"]["versionString"], ver["attributes"]["appStoreState"])
 
+WHATSNEW = "New look! A fresh new icon, plus little fixes to make games smoother. Thanks for playing Peekaboom. If you enjoy it, a rating helps a lot!"
 DESC = open(os.path.join(os.path.dirname(__file__), "description.txt")).read().strip()
 
 @step("names")
@@ -72,7 +81,8 @@ def _():
             "keywords": "manhunt,tag,gps,outdoor,party,friends,freeze,sardines,chase,campus,college,group,tracker,run,family",
             "promotionalText": "FREE to host and play. No accounts, no ads. Real hide-and-seek on a live map with your friends.",
             "supportUrl": "https://github.com/Sergio-I1/zone-hhunt/issues",
-            "marketingUrl": "https://sergio-i1.github.io/zone-hhunt/"}}})
+            "marketingUrl": "https://sergio-i1.github.io/zone-hhunt/",
+            **({"whatsNew": WHATSNEW} if ver["attributes"]["versionString"] != "1.0" else {})}}})
         print("  ", loc["attributes"]["locale"], "ok" if r else "failed")
     r = call("PATCH", f"/v1/appStoreVersions/{VER}", {"data": {"type": "appStoreVersions", "id": VER, "attributes": {"copyright": "2026 Sergio Ibarra"}}})
     print("   copyright", "ok" if r else "failed")
@@ -92,6 +102,10 @@ def _():
 @step("screenshots")
 def _():
     files = sorted(glob.glob(os.path.join(os.path.dirname(__file__), "ios", "*.png")))
+    if os.environ.get("SHOTS"):   # newer screenshots straight from their download links
+        files = []
+        for i, u in enumerate(filter(None, os.environ["SHOTS"].split(","))):
+            f = f"/tmp/shot{i+1:02d}.png"; open(f, "wb").write(requests.get(u.strip(), timeout=60).content); files.append(f)
     for loc in call("GET", f"/v1/appStoreVersions/{VER}/appStoreVersionLocalizations")["data"]:
         sets = call("GET", f"/v1/appStoreVersionLocalizations/{loc['id']}/appScreenshotSets")["data"]
         st = next((x for x in sets if x["attributes"]["screenshotDisplayType"] == "APP_IPHONE_67"), None)
@@ -159,6 +173,40 @@ def _():
     for inc in v.get("included", []) or []:
         print("   ", inc["type"], {k: inc["attributes"].get(k) for k in ("version", "processingState", "expired", "usesNonExemptEncryption", "demoAccountRequired") if k in inc["attributes"]})
 
+@step("event")
+def _():
+    if "event" not in ONLY: return print("   skipped (only runs when asked by name)")
+    card, detail = os.environ.get("EVENT_CARD", ""), os.environ.get("EVENT_DETAIL", "")
+    terr = []; url = "/v1/territories?limit=200"
+    while url:
+        j = call("GET", url); terr += [t["id"] for t in j["data"]]; url = j.get("links", {}).get("next")
+    terr = [t for t in terr if t not in SKIP]
+    ev = call("POST", "/v1/appEvents", {"data": {"type": "appEvents", "attributes": {
+        "referenceName": "New Year's Hide & Seek 2027", "badge": "SPECIAL_EVENT", "primaryLocale": "en-US", "priority": "HIGH",
+        "purpose": "ATTRACT_NEW_USERS", "purchaseRequirement": "NO_COST_ASSOCIATED",
+        "territorySchedules": [{"territories": terr, "publishStart": "2026-12-28T06:00:00Z", "eventStart": "2026-12-31T18:00:00Z", "eventEnd": "2027-01-02T06:00:00Z"}]},
+        "relationships": {"app": {"data": {"type": "apps", "id": APP}}}}})
+    if not ev: return
+    EID = ev["data"]["id"]; print("   event", EID[:8], ev["data"]["attributes"].get("eventState"))
+    locs = call("GET", f"/v1/appEvents/{EID}/localizations")["data"]
+    attrs = {"name": "New Year's Hide & Seek", "shortDescription": "Ring in 2027 with a giant game of hide & seek", 
+             "longDescription": "Grab your friends before midnight! Hide, seek and race the shrinking zone on a live map. Free to host and play."}
+    if locs: lid = locs[0]["id"]; call("PATCH", f"/v1/appEventLocalizations/{lid}", {"data": {"type": "appEventLocalizations", "id": lid, "attributes": attrs}})
+    else: lid = call("POST", "/v1/appEventLocalizations", {"data": {"type": "appEventLocalizations", "attributes": {"locale": "en-US", **attrs},
+                     "relationships": {"appEvent": {"data": {"type": "appEvents", "id": EID}}}}})["data"]["id"]
+    for kind, u in (("EVENT_CARD", card), ("EVENT_DETAILS_PAGE", detail)):
+        if not u: continue
+        blob = requests.get(u, timeout=60).content
+        sh = call("POST", "/v1/appEventScreenshots", {"data": {"type": "appEventScreenshots", "attributes": {"fileName": kind.lower() + ".png", "fileSize": len(blob), "appEventAssetType": kind},
+             "relationships": {"appEventLocalization": {"data": {"type": "appEventLocalizations", "id": lid}}}}})
+        if not sh: continue
+        sh = sh["data"]
+        for op in sh["attributes"]["uploadOperations"]:
+            requests.request(op["method"], op["url"], data=blob[op["offset"]:op["offset"] + op["length"]], headers={h["name"]: h["value"] for h in op["requestHeaders"]}).raise_for_status()
+        r = call("PATCH", f"/v1/appEventScreenshots/{sh['id']}", {"data": {"type": "appEventScreenshots", "id": sh["id"], "attributes": {"uploaded": True}}})
+        print("  ", kind, "ok" if r else "failed")
+    time.sleep(5); e = call("GET", f"/v1/appEvents/{EID}"); print("   state", e["data"]["attributes"].get("eventState") if e else "?")
+
 @step("why")
 def _():
     if "why" not in ONLY: return print("   skipped (only runs when asked by name)")
@@ -191,6 +239,11 @@ def _():
              "relationships": {"reviewSubmission": {"data": {"type": "reviewSubmissions", "id": sid}},
                                "appStoreVersion": {"data": {"type": "appStoreVersions", "id": VER}}}}})
         print("   added version", "ok" if it is not None else "failed")
+        for e in call("GET", f"/v1/apps/{APP}/appEvents?limit=20")["data"]:
+            if e["attributes"].get("eventState") in ("READY_FOR_REVIEW", "DRAFT"):
+                x = call("POST", "/v1/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems", "relationships": {
+                     "reviewSubmission": {"data": {"type": "reviewSubmissions", "id": sid}}, "appEvent": {"data": {"type": "appEvents", "id": e["id"]}}}}})
+                print("   added event", e["attributes"].get("referenceName"), "ok" if x is not None else "failed")
     s = call("PATCH", f"/v1/reviewSubmissions/{sid}", {"data": {"type": "reviewSubmissions", "id": sid, "attributes": {"submitted": True}}})
     print("   RESUBMIT", "ok -> " + s["data"]["attributes"].get("state") if s is not None else "failed")
 

@@ -10,6 +10,22 @@ on:
         description: "Build number to attach (blank = newest ready build)"
         required: false
         default: ""
+      newver:
+        description: "Make this new App Store version if none is open (e.g. 1.0.1)"
+        required: false
+        default: ""
+      shots:
+        description: "Screenshot links, comma separated (blank = files in store/ios)"
+        required: false
+        default: ""
+      event_card:
+        description: "Event card image link (1920x1080)"
+        required: false
+        default: ""
+      event_detail:
+        description: "Event details image link (1080x1920)"
+        required: false
+        default: ""
 jobs:
   setup:
     runs-on: ubuntu-latest
@@ -19,6 +35,10 @@ jobs:
       RAW_ISSUER: ${{ secrets.ASC_ISSUER_ID }}
       STEPS: ${{ inputs.steps }}
       BUILD: ${{ inputs.build }}
+      NEWVER: ${{ inputs.newver }}
+      SHOTS: ${{ inputs.shots }}
+      EVENT_CARD: ${{ inputs.event_card }}
+      EVENT_DETAIL: ${{ inputs.event_detail }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
