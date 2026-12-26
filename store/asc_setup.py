@@ -223,29 +223,30 @@ def _():
     r = call("GET", f"/v1/reviewSubmissions?filter[app]={APP}&filter[platform]=IOS&limit=20")
     for d in r.get("data", []): print("   found", d["id"][:8], d["attributes"].get("state"))
     open_ = [d for d in r.get("data", []) if d["attributes"].get("state") in ("UNRESOLVED_ISSUES", "READY_FOR_REVIEW")]
-    if open_:
-        sid = open_[0]["id"]
-        its = call("GET", f"/v1/reviewSubmissions/{sid}/items")
-        for it in (its or {}).get("data", []):
-            print("   item", it["id"][:8], it["attributes"].get("state"))
-            if it["attributes"].get("state") == "REJECTED":
-                x = call("PATCH", f"/v1/reviewSubmissionItems/{it['id']}", {"data": {"type": "reviewSubmissionItems", "id": it["id"], "attributes": {"resolved": True}}})
-                print("   marked resolved", "ok -> " + x["data"]["attributes"].get("state") if x is not None else "failed")
+    if open_: sid = open_[0]["id"]
     else:
         n = call("POST", "/v1/reviewSubmissions", {"data": {"type": "reviewSubmissions", "attributes": {"platform": "IOS"},
              "relationships": {"app": {"data": {"type": "apps", "id": APP}}}}})
         sid = n["data"]["id"]; print("   new submission", sid[:8])
-        it = None if os.environ.get("EVENT_ONLY") else call("POST", "/v1/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems",
-             "relationships": {"reviewSubmission": {"data": {"type": "reviewSubmissions", "id": sid}},
-                               "appStoreVersion": {"data": {"type": "appStoreVersions", "id": VER}}}}})
-        print("   added version", "ok" if it is not None else "failed")
-        for e in call("GET", f"/v1/apps/{APP}/appEvents?limit=20")["data"]:
-            if e["attributes"].get("eventState") in ("READY_FOR_REVIEW", "DRAFT"):
-                if not e["attributes"].get("deepLink"):
-                    call("PATCH", f"/v1/appEvents/{e['id']}", {"data": {"type": "appEvents", "id": e["id"], "attributes": {"deepLink": "peekaboom://newyear"}}})
-                x = call("POST", "/v1/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems", "relationships": {
-                     "reviewSubmission": {"data": {"type": "reviewSubmissions", "id": sid}}, "appEvent": {"data": {"type": "appEvents", "id": e["id"]}}}}})
-                print("   added event", e["attributes"].get("referenceName"), "ok" if x is not None else "failed")
+    its = (call("GET", f"/v1/reviewSubmissions/{sid}/items?include=appStoreVersion,appEvent") or {}).get("data", [])
+    have_ver = any((it.get("relationships", {}).get("appStoreVersion", {}).get("data") or {}).get("id") == VER for it in its)
+    have_ev = {(it.get("relationships", {}).get("appEvent", {}).get("data") or {}).get("id") for it in its}
+    for it in its:
+        print("   item", it["id"][:8], it["attributes"].get("state"))
+        if it["attributes"].get("state") == "REJECTED":
+            x = call("PATCH", f"/v1/reviewSubmissionItems/{it['id']}", {"data": {"type": "reviewSubmissionItems", "id": it["id"], "attributes": {"resolved": True}}})
+            print("   marked resolved", "ok" if x is not None else "failed")
+    if not os.environ.get("EVENT_ONLY") and not have_ver:
+        it = call("POST", "/v1/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems", "relationships": {
+             "reviewSubmission": {"data": {"type": "reviewSubmissions", "id": sid}}, "appStoreVersion": {"data": {"type": "appStoreVersions", "id": VER}}}}})
+        print("   added version", ver["attributes"]["versionString"], "ok" if it is not None else "failed")
+    for e in call("GET", f"/v1/apps/{APP}/appEvents?limit=20")["data"]:
+        if e["id"] in have_ev or e["attributes"].get("eventState") not in ("READY_FOR_REVIEW", "DRAFT"): continue
+        if not e["attributes"].get("deepLink"):
+            call("PATCH", f"/v1/appEvents/{e['id']}", {"data": {"type": "appEvents", "id": e["id"], "attributes": {"deepLink": "peekaboom://newyear"}}})
+        x = call("POST", "/v1/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems", "relationships": {
+             "reviewSubmission": {"data": {"type": "reviewSubmissions", "id": sid}}, "appEvent": {"data": {"type": "appEvents", "id": e["id"]}}}}})
+        print("   added event", e["attributes"].get("referenceName"), "ok" if x is not None else "failed")
     s = call("PATCH", f"/v1/reviewSubmissions/{sid}", {"data": {"type": "reviewSubmissions", "id": sid, "attributes": {"submitted": True}}})
     print("   RESUBMIT", "ok -> " + s["data"]["attributes"].get("state") if s is not None else "failed")
 
