@@ -42,7 +42,7 @@ DESC = open(os.path.join(os.path.dirname(__file__), "description.txt")).read().s
 def _():
     for loc in call("GET", f"/v1/appInfos/{INFO}/appInfoLocalizations")["data"]:
         r = call("PATCH", f"/v1/appInfoLocalizations/{loc['id']}", {"data": {"type": "appInfoLocalizations", "id": loc["id"], "attributes": {
-            "name": "Peekaboom: Hide & Seek", "subtitle": "Real hide-and-seek on a map", "privacyPolicyUrl": "https://sergio-i1.github.io/zone-hhunt/privacy.html"}}})
+            "name": "Peekaboom: Hide & Seek", "subtitle": "Real-life hide & seek on a map", "privacyPolicyUrl": "https://sergio-i1.github.io/zone-hhunt/privacy.html"}}})
         print("  ", loc["attributes"]["locale"], "ok" if r else "failed")
 
 @step("category")
@@ -69,8 +69,8 @@ def _():
     for loc in call("GET", f"/v1/appStoreVersions/{VER}/appStoreVersionLocalizations")["data"]:
         r = call("PATCH", f"/v1/appStoreVersionLocalizations/{loc['id']}", {"data": {"type": "appStoreVersionLocalizations", "id": loc["id"], "attributes": {
             "description": DESC,
-            "keywords": "hide and seek,manhunt,tag,gps,outdoor,party,friends,freeze tag,sardines,seek,zone,game",
-            "promotionalText": "Real hide-and-seek on a live map. No accounts, no ads, no subscriptions.",
+            "keywords": "manhunt,tag,gps,outdoor,party,friends,freeze,sardines,chase,campus,college,group,tracker,run,family",
+            "promotionalText": "FREE to host and play. No accounts, no ads. Real hide-and-seek on a live map with your friends.",
             "supportUrl": "https://github.com/Sergio-I1/zone-hhunt/issues",
             "marketingUrl": "https://sergio-i1.github.io/zone-hhunt/"}}})
         print("  ", loc["attributes"]["locale"], "ok" if r else "failed")

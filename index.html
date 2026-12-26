@@ -1713,10 +1713,18 @@ function awardsFor(st, w){                    // the recap: a few funny, easy li
   const sf = rows.filter(r => r.found != null).sort((a, b) => a.found - b.found)[0]; if (sf) add("🐟", who(sf) + " sniffed out the hiding spot first.", sf);
   return mine.concat(rest).slice(0, 6).map((x, i) => '<div class="aw' + (x.me ? " me" : "") + '" style="animation-delay:' + (i*.15 + .2).toFixed(2) + 's"><i>' + x.e + "</i><p>" + x.html + "</p></div>");
 }
+// After a finished game, ask once in a while for an App Store rating (Apple shows it at most 3 times a year and decides when)
+function askReview(){
+  if (!NATIVE) return;
+  let n = 0; try { n = (+localStorage.getItem("pb-games") || 0) + 1; localStorage.setItem("pb-games", n); } catch(e){}
+  if (![2, 5, 12, 30].includes(n)) return;
+  setTimeout(() => { try { Capacitor.registerPlugin("InAppReview").requestReview().catch(() => {}); } catch(e){} }, 4000);
+}
 function wonGame(r, w, lastS){ return w === "seekers" ? r.start === "seeker" : w === "hiders" ? (cfg.mode === "sardines" ? r.start === "hider" : r.free) : w === "packed" ? !(lastS && lastS.id === r.id) : false; }
 function showEnd(w){
   if (G.over && G.winner === w) return;
   G.over = true; G.winner = w;
+  askReview();
   const free = [...players.values()].filter(p => p.role === "hider" && p.st === "active");
   const top = [...players.values()].filter(p => p.tags > 0).sort((a, b) => b.tags - a.tags)[0];
   const sardEnd = cfg.mode === "sardines", lastS = [...players.values()].find(p => p.role === "seeker" && p.st === "active");
