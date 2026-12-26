@@ -235,7 +235,7 @@ def _():
         n = call("POST", "/v1/reviewSubmissions", {"data": {"type": "reviewSubmissions", "attributes": {"platform": "IOS"},
              "relationships": {"app": {"data": {"type": "apps", "id": APP}}}}})
         sid = n["data"]["id"]; print("   new submission", sid[:8])
-        it = call("POST", "/v1/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems",
+        it = None if os.environ.get("EVENT_ONLY") else call("POST", "/v1/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems",
              "relationships": {"reviewSubmission": {"data": {"type": "reviewSubmissions", "id": sid}},
                                "appStoreVersion": {"data": {"type": "appStoreVersions", "id": VER}}}}})
         print("   added version", "ok" if it is not None else "failed")

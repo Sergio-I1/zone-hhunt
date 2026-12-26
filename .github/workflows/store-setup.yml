@@ -26,6 +26,10 @@ on:
         description: "Event details image link (1080x1920)"
         required: false
         default: ""
+      event_only:
+        description: "Submit only the event (leave the app version out)"
+        required: false
+        default: ""
 jobs:
   setup:
     runs-on: ubuntu-latest
@@ -39,6 +43,7 @@ jobs:
       SHOTS: ${{ inputs.shots }}
       EVENT_CARD: ${{ inputs.event_card }}
       EVENT_DETAIL: ${{ inputs.event_detail }}
+      EVENT_ONLY: ${{ inputs.event_only }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
