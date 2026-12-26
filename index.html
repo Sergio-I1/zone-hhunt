@@ -11,16 +11,16 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Fredoka:wght@700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Fredoka:wght@500;600;700&family=Nunito:wght@500;600;700;800;900&display=swap">
 <style>
 :root{
   --bg:#F3F1F7; --surface:#FFFFFF; --surface-2:#F8F6FB; --ink:#1B1726; --muted:#655E73; --line:#DDD7E7;
   --accent:#F0217E; --accent-ink:#FFFFFF;
   --hider:#1A7FF0; --seeker:#F0217E; --zone:#8445F0; --out:#8E889A;
-  --font-display:"Big Shoulders Display","Arial Narrow",Impact,sans-serif;
-  --font-body:"Figtree",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-display:"Fredoka","Big Shoulders Display",system-ui,sans-serif;
+  --font-body:"Nunito","Figtree",system-ui,-apple-system,"Segoe UI",sans-serif;
   --font-mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
-  --radius:12px;
+  --radius:16px;
 }
 @media (prefers-color-scheme: dark){:root{
   --bg:#120F18; --surface:#1C1724; --surface-2:#17131E; --ink:#EFEBF5; --muted:#A49CB3; --line:#2F2839;
@@ -478,6 +478,34 @@ input[type=range]{width:100%;accent-color:var(--zone)}
 .ping b{position:absolute;left:50%;bottom:calc(100% + 4px);transform:translateX(-50%);white-space:nowrap;font:700 11px var(--font-body);color:#fff;background:var(--hider);padding:1px 6px;border-radius:6px}
 @keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--hider) 60%,transparent)}100%{box-shadow:0 0 0 18px transparent}}
 @media (prefers-reduced-motion: reduce){.ping{animation:none}.toast{transition:none}}
+
+/* 1.0.2: friendlier, rounder look (Fredoka headings, Nunito text) */
+:where(h1,h2,h3,.big,.chip,.toast,.mode strong,.sec h2,.backrow b,.shelfbox h3,.gbtitle,.prize strong,.endcard h2,.jam,.sheet h3,.reveal strong,.adv summary,.locbox h2,.brand h1,.modehead b){text-transform:none!important;letter-spacing:.005em!important}
+.brand h1{font-weight:700;font-size:clamp(52px,15vw,90px);line-height:.95}
+.big{font-weight:700;font-size:24px;border-radius:999px;box-shadow:0 5px 0 color-mix(in srgb,var(--accent) 55%,#000)}
+.big:active{transform:translateY(3px);box-shadow:0 2px 0 color-mix(in srgb,var(--accent) 55%,#000)}
+.joinrow .text,.codebar .code{font-family:"Fredoka",var(--font-display);font-weight:600}
+.codebar .code{font-size:36px;letter-spacing:.12em;background:linear-gradient(90deg,#FF5AA8,#A35CFF,#4DA6FF);-webkit-background-clip:text;background-clip:text;color:transparent;padding:2px 0}
+.codebar{border-radius:22px;border-width:2px}
+.sec h2{font-weight:700;font-size:24px}
+.roster{background:transparent;border:0;overflow:visible;display:grid;gap:8px}
+.prow{border:2px solid var(--line)!important;border-radius:18px;background:var(--surface);padding:9px 12px}
+.pname{font-weight:800;font-size:16px}
+.ini{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font:600 16px/1 "Fredoka",var(--font-display);font-style:normal;color:#fff;background:var(--hider);flex:none}
+.ini.seeker{background:var(--seeker);border-radius:11px}
+.ini.unk{background:var(--out)}
+.pava{width:32px;height:32px}
+.rolebtn{border-width:2px;font-weight:800;padding:6px 14px}
+.rolebtn.hider{background:color-mix(in srgb,var(--hider) 12%,transparent)}.rolebtn.seeker{background:color-mix(in srgb,var(--seeker) 12%,transparent)}
+.mode{border-radius:18px;border-width:2px}
+.mode strong{font-weight:700;font-size:21px}
+.chip{font-weight:600}
+/* New Year's touch (only Dec 28 - Jan 2) */
+.nyban{margin:10px auto 0;display:inline-block;padding:7px 14px;border-radius:999px;font:700 14px/1.2 var(--font-body);color:#fff;background:linear-gradient(90deg,#FF5AA8,#A35CFF,#4DA6FF)}
+.confetti{position:fixed;inset:0;pointer-events:none;z-index:2000;overflow:hidden}
+.confetti i{position:absolute;top:-12px;width:9px;height:14px;border-radius:3px;animation:cfall 2.6s ease-in forwards}
+@keyframes cfall{to{transform:translateY(105vh) rotate(720deg);opacity:.9}}
+@media (prefers-reduced-motion:reduce){.confetti{display:none}}
 </style>
 </head>
 <body>
@@ -508,6 +536,7 @@ input[type=range]{width:100%;accent-color:var(--zone)}
       <header class="brand">
         <h1>Peeka<span>boom</span></h1>
         <p>Hide-and-seek on a live map. Boom, found you.</p>
+        <p class="nyban" id="nyBan" hidden></p>
       </header>
       <div class="homecard">
         <input class="text" id="nameIn" maxlength="16" autocomplete="off" placeholder="Your name" aria-label="Your name">
@@ -1245,7 +1274,7 @@ function renderLobby(force){
       const stale = now - p.seen > STALE, mine = p.id === me.id;
       const row = document.createElement("div"); row.className = "prow" + (stale ? " stale" : "");
       const tags = [mine ? "you" : "", p.id === cfg.host ? "host" : "", stale ? "offline" : ""].filter(Boolean).join(" · ");
-      row.innerHTML = '<span class="fav"' + (p.id !== me.id ? ' data-ava="' + p.id + '" role="button" tabindex="0" title="Player options"' : "") + '>' + frU(p.fr) + (avatars.get(p.id) ? '<img class="pava" alt="" src="' + avatars.get(p.id) + '">' : '<i class="mark ' + (rnd ? "unk" : p.role) + '"></i>') + '</span><div class="pname">' + (p.cr ? '<span class="crown" title="Won last game">👑</span>' : "") + esc(p.name) + (p.id === me.id && cfg.phase === "lobby" ? '<button class="editname" type="button" data-editname aria-label="Change my name">✏️</button>' : "") + (tags ? "<em>" + tags + "</em>" : "") + "</div>";
+      row.innerHTML = '<span class="fav"' + (p.id !== me.id ? ' data-ava="' + p.id + '" role="button" tabindex="0" title="Player options"' : "") + '>' + frU(p.fr) + (avatars.get(p.id) ? '<img class="pava" alt="" src="' + avatars.get(p.id) + '">' : '<i class="ini ' + (rnd ? "unk" : p.role) + '">' + esc((p.name || "?").trim().charAt(0).toUpperCase() || "?") + '</i>') + '</span><div class="pname">' + (p.cr ? '<span class="crown" title="Won last game">👑</span>' : "") + esc(p.name) + (p.id === me.id && cfg.phase === "lobby" ? '<button class="editname" type="button" data-editname aria-label="Change my name">✏️</button>' : "") + (tags ? "<em>" + tags + "</em>" : "") + "</div>";
       if (rnd){ row.insertAdjacentHTML("beforeend", '<span class="rolebtn unk">Secret</span>'); box.append(row); continue; }
       if (tOn && p.role === "hider"){ const ti = teamOf(p), tb2 = document.createElement("button"); tb2.type = "button"; tb2.className = "tchip";
         tb2.style.setProperty("--tc", TEAM_COL[ti]); tb2.textContent = tinfo(ti).icon + " " + tinfo(ti).name; tb2.disabled = !(mine || host);
@@ -1713,6 +1742,14 @@ function awardsFor(st, w){                    // the recap: a few funny, easy li
   const sf = rows.filter(r => r.found != null).sort((a, b) => a.found - b.found)[0]; if (sf) add("🐟", who(sf) + " sniffed out the hiding spot first.", sf);
   return mine.concat(rest).slice(0, 6).map((x, i) => '<div class="aw' + (x.me ? " me" : "") + '" style="animation-delay:' + (i*.15 + .2).toFixed(2) + 's"><i>' + x.e + "</i><p>" + x.html + "</p></div>");
 }
+// New Year's touch: a banner on the home screen and confetti after games, only Dec 28 - Jan 2
+const NYD = new Date(), NY = (NYD.getMonth() === 11 && NYD.getDate() >= 28) || (NYD.getMonth() === 0 && NYD.getDate() <= 2);
+if (NY){ const yr = NYD.getMonth() === 11 ? NYD.getFullYear() + 1 : NYD.getFullYear(); const b = $("#nyBan"); if (b){ b.textContent = "🎉 Ring in " + yr + " with a game of hide & seek 🎆"; b.hidden = false; } }
+function confetti(){
+  if (!NY) return; const c = document.createElement("div"); c.className = "confetti"; const cols = ["#FF5AA8", "#A35CFF", "#4DA6FF", "#FFD23F", "#3DDC97"];
+  for (let i = 0; i < 70; i++){ const d = document.createElement("i"); d.style.left = Math.random()*100 + "%"; d.style.background = cols[i % cols.length]; d.style.animationDelay = (Math.random()*0.8).toFixed(2) + "s"; c.append(d); }
+  document.body.append(c); setTimeout(() => c.remove(), 4000);
+}
 // After a finished game, ask once in a while for an App Store rating (Apple shows it at most 3 times a year and decides when)
 function askReview(){
   if (!NATIVE) return;
@@ -1724,7 +1761,7 @@ function wonGame(r, w, lastS){ return w === "seekers" ? r.start === "seeker" : w
 function showEnd(w){
   if (G.over && G.winner === w) return;
   G.over = true; G.winner = w;
-  askReview();
+  askReview(); confetti();
   const free = [...players.values()].filter(p => p.role === "hider" && p.st === "active");
   const top = [...players.values()].filter(p => p.tags > 0).sort((a, b) => b.tags - a.tags)[0];
   const sardEnd = cfg.mode === "sardines", lastS = [...players.values()].find(p => p.role === "seeker" && p.st === "active");
