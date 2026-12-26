@@ -12,4 +12,10 @@ for (const [k, v] of Object.entries(text)) { pb("Add", ":" + k, "string", JSON.s
 pb("Add", ":UIBackgroundModes", "array");
 pb("Add", ":UIBackgroundModes:0", "string", "location");
 pb("Add", ":ITSAppUsesNonExemptEncryption", "bool", "false");
+// peekaboom:// opens the app (used by App Store event cards)
+pb("Add", ":CFBundleURLTypes", "array");
+pb("Add", ":CFBundleURLTypes:0", "dict");
+pb("Add", ":CFBundleURLTypes:0:CFBundleURLName", "string", "io.github.sergioi1.zonehunt");
+pb("Add", ":CFBundleURLTypes:0:CFBundleURLSchemes", "array");
+pb("Add", ":CFBundleURLTypes:0:CFBundleURLSchemes:0", "string", "peekaboom");
 console.log("Info.plist patched");

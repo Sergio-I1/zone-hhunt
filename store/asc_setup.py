@@ -183,7 +183,7 @@ def _():
     terr = [t for t in terr if t not in SKIP]
     ev = call("POST", "/v1/appEvents", {"data": {"type": "appEvents", "attributes": {
         "referenceName": "New Year's Hide & Seek 2027", "badge": "SPECIAL_EVENT", "primaryLocale": "en-US", "priority": "HIGH",
-        "purpose": "ATTRACT_NEW_USERS", "purchaseRequirement": "NO_COST_ASSOCIATED",
+        "purpose": "ATTRACT_NEW_USERS", "purchaseRequirement": "NO_COST_ASSOCIATED", "deepLink": "peekaboom://newyear",
         "territorySchedules": [{"territories": terr, "publishStart": "2026-12-28T06:00:00Z", "eventStart": "2026-12-31T18:00:00Z", "eventEnd": "2027-01-02T06:00:00Z"}]},
         "relationships": {"app": {"data": {"type": "apps", "id": APP}}}}})
     if not ev: return
@@ -241,6 +241,8 @@ def _():
         print("   added version", "ok" if it is not None else "failed")
         for e in call("GET", f"/v1/apps/{APP}/appEvents?limit=20")["data"]:
             if e["attributes"].get("eventState") in ("READY_FOR_REVIEW", "DRAFT"):
+                if not e["attributes"].get("deepLink"):
+                    call("PATCH", f"/v1/appEvents/{e['id']}", {"data": {"type": "appEvents", "id": e["id"], "attributes": {"deepLink": "peekaboom://newyear"}}})
                 x = call("POST", "/v1/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems", "relationships": {
                      "reviewSubmission": {"data": {"type": "reviewSubmissions", "id": sid}}, "appEvent": {"data": {"type": "appEvents", "id": e["id"]}}}}})
                 print("   added event", e["attributes"].get("referenceName"), "ok" if x is not None else "failed")
