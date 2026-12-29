@@ -44,7 +44,7 @@ for v in vers: print("  ", v["attributes"]["versionString"], v["attributes"]["ap
 ver = next((v for v in vers if v["attributes"]["appStoreState"] in ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED")), vers[0])
 VER = ver["id"]; print("version", ver["attributes"]["versionString"], ver["attributes"]["appStoreState"])
 
-WHATSNEW = "New look! A fresh new icon, plus little fixes to make games smoother. Thanks for playing Peekaboom. If you enjoy it, a rating helps a lot!"
+WHATSNEW = "A fresh new look! New icon, rounder friendlier screens, a cuter player list, and New Year's confetti. Thanks for playing Peekaboom. If you enjoy it, a rating helps a lot!"
 DESC = open(os.path.join(os.path.dirname(__file__), "description.txt")).read().strip()
 
 @step("names")
@@ -79,7 +79,7 @@ def _():
         r = call("PATCH", f"/v1/appStoreVersionLocalizations/{loc['id']}", {"data": {"type": "appStoreVersionLocalizations", "id": loc["id"], "attributes": {
             "description": DESC,
             "keywords": "manhunt,tag,gps,outdoor,party,friends,freeze,sardines,chase,campus,college,group,tracker,run,family",
-            "promotionalText": "FREE to host and play. No accounts, no ads. Real hide-and-seek on a live map with your friends.",
+            "promotionalText": "Real hide-and-seek on a live map with your friends. No accounts, no ads. Make a game and share the code.",
             "supportUrl": "https://github.com/Sergio-I1/zone-hhunt/issues",
             "marketingUrl": "https://sergio-i1.github.io/zone-hhunt/",
             **({"whatsNew": WHATSNEW} if ver["attributes"]["versionString"] != "1.0" else {})}}})
@@ -190,7 +190,7 @@ def _():
     EID = ev["data"]["id"]; print("   event", EID[:8], ev["data"]["attributes"].get("eventState"))
     locs = call("GET", f"/v1/appEvents/{EID}/localizations")["data"]
     attrs = {"name": "New Year's Hide & Seek", "shortDescription": "Ring in 2027 with a giant game of hide & seek", 
-             "longDescription": "Grab your friends before midnight! Hide, seek and race the shrinking zone on a live map. Free to host and play."}
+             "longDescription": "Grab your friends before midnight! Hide, seek and race the shrinking zone on a live map, with New Year's confetti after every game."}
     if locs: lid = locs[0]["id"]; call("PATCH", f"/v1/appEventLocalizations/{lid}", {"data": {"type": "appEventLocalizations", "id": lid, "attributes": attrs}})
     else: lid = call("POST", "/v1/appEventLocalizations", {"data": {"type": "appEventLocalizations", "attributes": {"locale": "en-US", **attrs},
                      "relationships": {"appEvent": {"data": {"type": "appEvents", "id": EID}}}}})["data"]["id"]
@@ -206,6 +206,15 @@ def _():
         r = call("PATCH", f"/v1/appEventScreenshots/{sh['id']}", {"data": {"type": "appEventScreenshots", "id": sh["id"], "attributes": {"uploaded": True}}})
         print("  ", kind, "ok" if r else "failed")
     time.sleep(5); e = call("GET", f"/v1/appEvents/{EID}"); print("   state", e["data"]["attributes"].get("eventState") if e else "?")
+
+@step("eventtext")
+def _():
+    if "eventtext" not in ONLY: return print("   skipped (only runs when asked by name)")
+    for e in call("GET", f"/v1/apps/{APP}/appEvents?limit=20")["data"]:
+        for l in call("GET", f"/v1/appEvents/{e['id']}/localizations")["data"]:
+            r = call("PATCH", f"/v1/appEventLocalizations/{l['id']}", {"data": {"type": "appEventLocalizations", "id": l["id"], "attributes": {
+                "longDescription": "Grab your friends before midnight! Hide, seek and race the shrinking zone on a live map, with New Year's confetti after every game."}}})
+            print("   event text", e["attributes"].get("referenceName"), "ok" if r else "failed")
 
 @step("why")
 def _():
